@@ -1,0 +1,69 @@
+# 1. Carregar Bibliotecas
+library(tidyverse)
+library(cluster)
+library(factoextra)
+library(readxl)
+
+# 2. Importação Segura
+# Use barras duplas \\ ou barra normal / para caminhos no Windows
+caminho <- "C:/Users/mtank/Downloads/Nova pasta (14)/Pasta1Pacu e Patinga.xlsx"
+
+# Lendo o Excel (ajustado para o seu caminho local)
+df <- read_excel(caminho)
+
+# Ajustar nomes das colunas (baseado no cabeçalho do seu arquivo)
+colnames(df) <- c("Regiao", "Ano", "Especie", "Producao_kg", "Valor_RS")
+
+# --- ETAPA 1: ANÁLISE EXPLORATÓRIA (EDA) ---
+# Resumo numérico
+summary(df)
+
+# Gráfico de evolução por Região
+ggplot(df, aes(x = Ano, y = Producao_kg, color = Regiao)) +
+  geom_line(linewidth = 1) +
+  geom_point() +
+  labs(title = "Evolução da Produção: Pacu e Patinga",
+       subtitle = "Análise por Região Brasileira",
+       y = "Produção (kg)", x = "Ano") +
+  theme_minimal()
+
+# --- ETAPA 2: CLUSTERIZAÇÃO ---
+# Agrupando por região para ver o perfil de cada uma
+df_cluster <- df %>%
+  group_by(Regiao) %>%
+  summarise(Prod_Media = mean(Producao_kg, na.rm = TRUE),
+            Valor_Medio = mean(Valor_RS, na.rm = TRUE)) %>%
+  column_to_rownames("Regiao")
+
+# Padronização e Cluster (K-means)
+df_scaled <- scale(df_cluster)
+set.seed(123)
+km_res <- kmeans(df_scaled, centers = 3, nstart = 25)
+
+# Visualização dos Clusters
+fviz_cluster(km_res, data = df_scaled,
+             main = "Agrupamento de Regiões por Perfil de Produção",
+             ggtheme = theme_minimal())
+
+# --- ETAPA 3: REGRESSÃO LINEAR (TENDÊNCIA) ---
+# Criando modelos para Produção e Preço Médio (Valor_RS / Producao_kg)
+df <- df %>% mutate(Preco_Unitario = Valor_RS / Producao_kg)
+
+model_prod <- lm(Producao_kg ~ Ano, data = df)
+model_preco <- lm(Preco_Unitario ~ Ano, data = df)
+
+# Projeção para os próximos 5 anos (2024-2028)
+anos_futuros <- data.frame(Ano = 2024:2028)
+anos_futuros$Producao_Prevista <- predict(model_prod, anos_futuros)
+anos_futuros$Preco_Previsto <- predict(model_preco, anos_futuros)
+
+print("Previsões de Tendência Futura:")
+print(anos_futuros)
+
+# Gráfico de Tendência de Preços
+ggplot(df, aes(x = Ano, y = Preco_Unitario)) +
+  geom_point() +
+  geom_smooth(method = "lm", color = "blue", fill = "lightblue") +
+  labs(title = "Tendência de Preço Unitário (R$/kg)",
+       y = "Preço Médio", x = "Ano") +
+  theme_light()
